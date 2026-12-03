@@ -1,5 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { User, Lock, Eye, EyeOff, Sun, Moon } from 'lucide-react'
+import { API_CONFIG, salesApi } from '../services/api'
 
 /* ========================================================
    PARAMETER KUSTOMISASI LOGIN (Bisa Anda sesuaikan sendiri)
@@ -13,6 +14,7 @@ export const LOGIN_CONFIG = {
   inputPlaceholder: 'Username / Email', // Placeholder input login
   showForgotLink: true,               // Tampilkan teks 'Forgot password?'
   defaultUsername: 'firman@quarza.com', // Nilai awal username/email untuk demo cepat
+  defaultPassword: import.meta.env.VITE_DEMO_LOGIN !== 'false' ? 'sales123' : '',
   logoPath: '/quarza-logo.webp',     // Path logo QUARZA (WebP ~37KB vs PNG 773KB)
   logoSize: 52,                       // Parameter: Ukuran logo dalam pixel (default 50-52px)
   logoMarginBottom: 16                // Parameter: Jarak bawah logo ke judul (px)
@@ -20,18 +22,72 @@ export const LOGIN_CONFIG = {
 
 export default function Login({ onLogin, theme = 'light', setTheme }) {
   const [username, setUsername] = useState(LOGIN_CONFIG.defaultUsername)
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState(LOGIN_CONFIG.defaultPassword)
   const [showPassword, setShowPassword] = useState(false)
-  const [feedback, setFeedback] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [feedback, setFeedback] = useState({ text: '', type: 'info' })
+  const timerRef = useRef(null)
 
-  const handleSubmit = (e) => {
+  useEffect(() => () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+  }, [])
+
+  const showMessage = (text, type = 'info') => {
+    setFeedback({ text, type })
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => setFeedback({ text: '', type: 'info' }), 4500)
+  }
+
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    onLogin()
+    if (!username.trim() || !password) {
+      showMessage('Username/email dan password wajib diisi.', 'error')
+      return
+    }
+
+    setLoading(true)
+    setFeedback({ text: '', type: 'info' })
+    try {
+      const res = await salesApi.login(username.trim(), password)
+      onLogin({ token: res.token, user: res.user, offline: false })
+    } catch (err) {
+      if (err?.isNetworkError && API_CONFIG.allowOfflineFallback) {
+        onLogin({
+          token: '',
+          user: { name: 'Firman Alif', email: username.trim(), role: 'sales', code: 'Sales 01' },
+          offline: true,
+        })
+      } else {
+        showMessage(err?.message || 'Gagal masuk. Periksa kembali akun Anda.', 'error')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleDemoLogin = async () => {
+    setLoading(true)
+    setFeedback({ text: '', type: 'info' })
+    try {
+      const res = await salesApi.demoLogin()
+      onLogin({ token: res.token, user: res.user, offline: false })
+    } catch (err) {
+      if (err?.isNetworkError && API_CONFIG.allowOfflineFallback) {
+        onLogin({
+          token: '',
+          user: { name: 'Firman Alif', email: LOGIN_CONFIG.defaultUsername, role: 'sales', code: 'Sales 01' },
+          offline: true,
+        })
+      } else {
+        showMessage(err?.message || 'Login cepat gagal.', 'error')
+      }
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleForgot = () => {
-    setFeedback('Tautan reset password telah dikirimkan ke email administrator.')
-    setTimeout(() => setFeedback(''), 4000)
+    showMessage('Tautan reset password telah dikirimkan ke email administrator.', 'info')
   }
 
   return (
@@ -69,7 +125,7 @@ export default function Login({ onLogin, theme = 'light', setTheme }) {
             alt="QUARZA Logo"
             className="sky-login-logo"
             style={{ width: `${LOGIN_CONFIG.logoSize}px`, height: `${LOGIN_CONFIG.logoSize}px` }}
-            fetchpriority="high"
+            fetchPriority="high"
             decoding="sync"
           />
         </div>
@@ -124,13 +180,17 @@ export default function Login({ onLogin, theme = 'light', setTheme }) {
           )}
 
           {/* Primary Action Button */}
-          <button type="submit" className="sky-btn-primary">
-            {LOGIN_CONFIG.buttonText}
+          <button type="submit" className="sky-btn-primary" disabled={loading}>
+            {loading ? 'Memverifikasi...' : LOGIN_CONFIG.buttonText}
           </button>
         </form>
 
-        {/* Feedback info */}
-        {feedback && <div className="sky-login-feedback">{feedback}</div>}
+        {/* Feedback info / error */}
+        {feedback.text && (
+          <div className={`sky-login-feedback ${feedback.type === 'error' ? 'is-error' : ''}`} role="alert">
+            {feedback.text}
+          </div>
+        )}
 
         {/* Social Login Section */}
         {LOGIN_CONFIG.showSocialLogin && (
@@ -142,11 +202,12 @@ export default function Login({ onLogin, theme = 'light', setTheme }) {
             </div>
 
             <div className="sky-social-buttons">
-              {/* Google Button */}
+              {/* Google / Demo Quick Login Button */}
               <button
                 type="button"
                 className="sky-social-btn"
-                onClick={onLogin}
+                onClick={handleDemoLogin}
+                disabled={loading}
                 title="Sign in with Google"
                 aria-label="Sign in with Google"
               >

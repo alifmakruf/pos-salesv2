@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Search, Users, UserCheck, Wallet, ShoppingBag, Phone, Calendar, ArrowUpRight, X, Clock, Award } from 'lucide-react'
-import { rupiah, products } from '../data/mockData'
+import { Search, Users, Wallet, ShoppingBag, ArrowUpRight, X, Award } from 'lucide-react'
+import { rupiah, products as fallbackProducts } from '../data/mockData'
 
 /* ========================================================
    PARAMETER PENGATURAN PELANGGAN (Bisa disesuaikan sendiri)
@@ -10,7 +10,14 @@ export const CUSTOMER_CONFIG = {
   filterOptions: ['Semua', 'VIP Member', 'Regular']
 }
 
-export default function Customers({ orders }) {
+const normalizePhone = (phone = '') => {
+  let d = String(phone).replace(/\D/g, '')
+  if (d.startsWith('62')) d = d.slice(2)
+  else if (d.startsWith('0')) d = d.slice(1)
+  return d
+}
+
+export default function Customers({ orders, products = fallbackProducts }) {
   const [query, setQuery] = useState('')
   const [filterType, setFilterType] = useState('Semua')
   const [selectedCustomer, setSelectedCustomer] = useState(null)
@@ -23,8 +30,7 @@ export default function Customers({ orders }) {
       const name = (order.customer || '').trim()
       if (!name) return
 
-      // Gunakan nama + phone sebagai key unik
-      const key = `${name.toLowerCase()}_${order.phone || ''}`
+      const key = `${name.toLowerCase()}_${normalizePhone(order.phone)}`
       if (!map.has(key)) {
         map.set(key, {
           name,
@@ -39,8 +45,8 @@ export default function Customers({ orders }) {
 
       const c = map.get(key)
       c.ordersCount += 1
-      c.totalSpent += order.total
-      if (order.status === 'Lunas') c.paidSpent += order.total
+      c.totalSpent += order.total || 0
+      if (order.status === 'Lunas') c.paidSpent += order.total || 0
       c.orderHistory.push(order)
     })
 
@@ -83,28 +89,28 @@ export default function Customers({ orders }) {
       {/* METRIK KARTU PELANGGAN */}
       <div className="stats-grid">
         <article className="stat-card">
-          <div className="stat-icon red"><Users size={19}/></div>
+          <div className="stat-icon red"><Users size={19} /></div>
           <span>Total Pelanggan</span>
           <div className="stat-value">{stats.totalCustomers}<small> orang</small></div>
           <div className="stat-foot">Terdaftar dari transaksi sales</div>
         </article>
 
         <article className="stat-card">
-          <div className="stat-icon green"><Award size={19}/></div>
+          <div className="stat-icon green"><Award size={19} /></div>
           <span>Pelanggan VIP</span>
           <div className="stat-value">{stats.vipCount}<small> member</small></div>
           <div className="stat-foot">Belanja ≥ {rupiah(CUSTOMER_CONFIG.vipThreshold)}</div>
         </article>
 
         <article className="stat-card">
-          <div className="stat-icon amber"><Wallet size={19}/></div>
+          <div className="stat-icon amber"><Wallet size={19} /></div>
           <span>Total Akumulasi Nilai</span>
           <div className="stat-value stat-money">{rupiah(stats.totalRevenue)}</div>
           <div className="stat-foot">Omzet dari seluruh pelanggan</div>
         </article>
 
         <article className="stat-card">
-          <div className="stat-icon violet"><ShoppingBag size={19}/></div>
+          <div className="stat-icon violet"><ShoppingBag size={19} /></div>
           <span>Rata-rata Transaksi</span>
           <div className="stat-value stat-money">{rupiah(stats.avgSpent)}</div>
           <div className="stat-foot">Rata-rata nilai per pelanggan</div>
@@ -115,7 +121,7 @@ export default function Customers({ orders }) {
       <section className="panel orders-panel">
         <div className="orders-toolbar">
           <div className="search-box">
-            <Search size={17}/>
+            <Search size={17} />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
@@ -174,7 +180,7 @@ export default function Customers({ orders }) {
                     <td>
                       {isVip ? (
                         <span className="status-pill vip-pill">
-                          <Award size={12}/> VIP Member
+                          <Award size={12} /> VIP Member
                         </span>
                       ) : (
                         <span className="status-pill regular-pill">
@@ -189,7 +195,7 @@ export default function Customers({ orders }) {
                         title="Lihat riwayat transaksi pelanggan"
                         aria-label="Lihat riwayat transaksi"
                       >
-                        <ArrowUpRight size={16}/>
+                        <ArrowUpRight size={16} />
                       </button>
                     </td>
                   </tr>
@@ -200,7 +206,7 @@ export default function Customers({ orders }) {
 
           {!filteredCustomers.length && (
             <div className="empty-state">
-              <Users size={32}/>
+              <Users size={32} />
               <b>Pelanggan tidak ditemukan</b>
               <span>Belum ada data pelanggan yang cocok dengan pencarian Anda.</span>
             </div>
@@ -219,7 +225,7 @@ export default function Customers({ orders }) {
                 <p>Riwayat seluruh transaksi yang dilakukan oleh pelanggan ini.</p>
               </div>
               <button className="icon-btn" onClick={() => setSelectedCustomer(null)} aria-label="Tutup">
-                <X size={19}/>
+                <X size={19} />
               </button>
             </div>
 
@@ -251,11 +257,13 @@ export default function Customers({ orders }) {
                   </div>
                   <div className="customer-order-items">
                     {ord.items.map((it, idx) => {
-                      const p = products.find(prod => prod.id === it.productId)
+                      const p = products.find(prod => prod.id === it.productId || prod.sku === it.sku)
+                      const itemName = it.name || p?.name || it.sku || it.productId
+                      const itemPrice = it.price ?? p?.price ?? 0
                       return (
                         <div key={idx} className="customer-item-row">
-                          <span>{p?.name || it.productId} × {it.qty}</span>
-                          <strong>{rupiah((p?.price || 0) * it.qty)}</strong>
+                          <span>{itemName} × {it.qty}</span>
+                          <strong>{rupiah(itemPrice * it.qty)}</strong>
                         </div>
                       )
                     })}
@@ -273,4 +281,3 @@ export default function Customers({ orders }) {
     </div>
   )
 }
-

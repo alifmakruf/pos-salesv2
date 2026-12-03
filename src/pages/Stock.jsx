@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react'
-import { Search, Boxes, AlertTriangle, CheckCircle, PackageX, Plus, Minus, ArrowUpDown, Filter } from 'lucide-react'
+import { Search, Boxes, AlertTriangle, CheckCircle, PackageX, Plus, Minus, ArrowUpDown } from 'lucide-react'
 import { rupiah, products as initialProductList } from '../data/mockData'
 import ProductArt from '../components/ProductArt'
+import { getStoredToken, salesApi } from '../services/api'
 
 /* ========================================================
    PARAMETER PENGATURAN STOK (Bisa disesuaikan sendiri)
@@ -9,16 +10,21 @@ import ProductArt from '../components/ProductArt'
 export const STOCK_CONFIG = {
   allowStockAdjustment: false, // Parameter: false = sales hanya lihat sisa stok (read-only), true = tampilkan tombol +/-
   lowStockThreshold: 5,        // Batas stok tipis: <= 5 dianggap 'Menipis'
-  categories: ['Semua', 'Meja', 'Kursi', 'Sofa', 'Lemari', 'Rak'], // Daftar kategori produk
   sortByOptions: ['Nama (A-Z)', 'Stok Terendah', 'Stok Tertinggi', 'Harga Tertinggi']
 }
 
-export default function Stock() {
-  const [productList, setProductList] = useState(initialProductList)
+export default function Stock({ products: propProducts, setProducts }) {
+  const [localList, setLocalList] = useState(initialProductList)
+  const productList = propProducts?.length ? propProducts : localList
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Semua')
   const [statusFilter, setStatusFilter] = useState('Semua') // 'Semua' | 'Tersedia' | 'Menipis' | 'Habis'
   const [sortBy, setSortBy] = useState('Nama (A-Z)')
+
+  const categories = useMemo(
+    () => ['Semua', ...new Set(productList.map(p => p.category).filter(Boolean))],
+    [productList]
+  )
 
   // Ringkasan metrik inventaris (Memoized agar performa render ringan)
   const stats = useMemo(() => {
@@ -59,13 +65,26 @@ export default function Stock() {
     })
   }, [productList, query, category, statusFilter, sortBy])
 
-  // Pengubah jumlah stok cepat (+ / -)
-  const adjustStock = (id, delta) => {
-    setProductList(prev =>
+  // Pengubah jumlah stok cepat (+ / -) terintegrasi ke API stok
+  const adjustStock = async (id, delta) => {
+    const updater = (prev) =>
       prev.map(item =>
         item.id === id ? { ...item, stock: Math.max(0, item.stock + delta) } : item
       )
-    )
+
+    if (setProducts) setProducts(updater)
+    else setLocalList(updater)
+
+    if (getStoredToken()) {
+      try {
+        const res = await salesApi.adjustStock(id, delta)
+        if (res?.data && setProducts) {
+          setProducts(prev => prev.map(item => (item.id === id || item.sku === res.data.sku) ? res.data : item))
+        }
+      } catch {
+        // Abaikan jika offline
+      }
+    }
   }
 
   return (
@@ -81,28 +100,28 @@ export default function Stock() {
       {/* METRIK KARTU INVENTARIS */}
       <div className="stats-grid">
         <article className="stat-card">
-          <div className="stat-icon red"><Boxes size={19}/></div>
+          <div className="stat-icon red"><Boxes size={19} /></div>
           <span>Total Produk</span>
           <div className="stat-value">{stats.totalItems}<small> SKU</small></div>
           <div className="stat-foot">{stats.totalUnits} unit total fisik</div>
         </article>
 
         <article className="stat-card">
-          <div className="stat-icon green"><CheckCircle size={19}/></div>
+          <div className="stat-icon green"><CheckCircle size={19} /></div>
           <span>Stok Tersedia</span>
           <div className="stat-value">{stats.totalItems - stats.lowStockCount - stats.outOfStockCount}<small> SKU</small></div>
           <div className="stat-foot">Persediaan aman & siap jual</div>
         </article>
 
         <article className="stat-card">
-          <div className="stat-icon amber"><AlertTriangle size={19}/></div>
+          <div className="stat-icon amber"><AlertTriangle size={19} /></div>
           <span>Stok Menipis</span>
           <div className="stat-value">{stats.lowStockCount}<small> SKU</small></div>
           <div className="stat-foot">Perlu re-stock (≤ {STOCK_CONFIG.lowStockThreshold} unit)</div>
         </article>
 
         <article className="stat-card">
-          <div className="stat-icon violet"><PackageX size={19}/></div>
+          <div className="stat-icon violet"><PackageX size={19} /></div>
           <span>Stok Habis</span>
           <div className="stat-value">{stats.outOfStockCount}<small> SKU</small></div>
           <div className="stat-foot">Segera hubungi supplier</div>
@@ -113,7 +132,7 @@ export default function Stock() {
       <section className="panel orders-panel stock-panel">
         <div className="orders-toolbar stock-toolbar">
           <div className="search-box">
-            <Search size={17}/>
+            <Search size={17} />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
@@ -135,7 +154,7 @@ export default function Stock() {
             </div>
 
             <div className="stock-sort-wrap">
-              <ArrowUpDown size={14} className="text-muted"/>
+              <ArrowUpDown size={14} className="text-muted" />
               <select
                 value={sortBy}
                 onChange={e => setSortBy(e.target.value)}
@@ -151,7 +170,7 @@ export default function Stock() {
 
         {/* Kategori chips */}
         <div className="category-row stock-category-row">
-          {STOCK_CONFIG.categories.map(cat => (
+          {categories.map(cat => (
             <button
               key={cat}
               className={category === cat ? 'selected' : ''}
@@ -180,7 +199,7 @@ export default function Stock() {
                 const isOutOfStock = p.stock === 0
                 const isLowStock = !isOutOfStock && p.stock <= STOCK_CONFIG.lowStockThreshold
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id || p.sku}>
                     <td>
                       <div className="stock-product-cell">
                         <div className="stock-product-thumb">
@@ -221,7 +240,7 @@ export default function Stock() {
                             title="Kurangi 1 unit"
                             aria-label="Kurangi 1 unit"
                           >
-                            <Minus size={13}/>
+                            <Minus size={13} />
                           </button>
                           <button
                             type="button"
@@ -230,7 +249,7 @@ export default function Stock() {
                             title="Tambah 1 unit"
                             aria-label="Tambah 1 unit"
                           >
-                            <Plus size={13}/>
+                            <Plus size={13} />
                           </button>
                         </div>
                       </td>
@@ -243,7 +262,7 @@ export default function Stock() {
 
           {!filteredProducts.length && (
             <div className="empty-state">
-              <Boxes size={32}/>
+              <Boxes size={32} />
               <b>Produk tidak ditemukan</b>
               <span>Coba ubah kata kunci pencarian atau reset filter kategori.</span>
             </div>
@@ -253,4 +272,3 @@ export default function Stock() {
     </div>
   )
 }
-

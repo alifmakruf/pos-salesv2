@@ -1,13 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, ClipboardList, Boxes, Users, Settings, LogOut, Sun, Moon, X, UserRound, Trash2, AlertTriangle } from 'lucide-react'
 
-export default function Sidebar({ onLogout, page, setPage, drafts = [], activeDraftId, openDraft, onDeleteDraft, theme, setTheme, open, setOpen }) {
+const getInitials = (name = 'Sales') =>
+  name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('') || 'SL'
+
+export default function Sidebar({ onLogout, page, setPage, drafts = [], activeDraftId, openDraft, onDeleteDraft, theme, setTheme, open, setOpen, user }) {
   const [holdingId, setHoldingId] = useState(null)
   const [holdReady, setHoldReady] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const holdTimer = useRef(null)
   const suppressClick = useRef(false)
   const suppressTimer = useRef(null)
+
+  const displayName = user?.name || 'Firman Alif'
+  const displayRole = user?.code || 'Sales'
+  const initials = getInitials(displayName)
 
   useEffect(() => () => {
     if (holdTimer.current) clearTimeout(holdTimer.current)
@@ -91,7 +98,7 @@ export default function Sidebar({ onLogout, page, setPage, drafts = [], activeDr
         </button>)}
         {!drafts.length && <div className="draft-empty-hint">Belum ada pesanan aktif</div>}
       </div>
-      <div className="sidebar-bottom"><div className="theme-switch"><span>Tema Tampilan</span><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Ganti tema">{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}<span>{theme === 'dark' ? 'Light' : 'Dark'}</span></button></div><div className="profile-mini"><div className="avatar">FA</div><div className="profile-copy"><b>Firman Alif</b><span>Sales</span></div><button className="icon-btn" onClick={onLogout} aria-label="Keluar" title="Keluar"><LogOut size={16} /></button></div></div>
+      <div className="sidebar-bottom"><div className="theme-switch"><span>Tema Tampilan</span><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Ganti tema">{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}<span>{theme === 'dark' ? 'Light' : 'Dark'}</span></button></div><div className="profile-mini"><div className="avatar">{initials}</div><div className="profile-copy"><b>{displayName}</b><span>{displayRole}</span></div><button className="icon-btn" onClick={onLogout} aria-label="Keluar" title="Keluar"><LogOut size={16} /></button></div></div>
     </aside>
     {deleteTarget && <div className="modal-overlay draft-delete-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) cancelDelete() }}>
       <section className="modal draft-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="draft-delete-title" aria-describedby="draft-delete-description">
